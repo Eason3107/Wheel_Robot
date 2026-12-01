@@ -30,11 +30,13 @@ parser = argparse.ArgumentParser(description="Train Phalior v2 with RSL-RL PPO i
 parser.add_argument("--backend", type=str, default="newton_mjwarp", choices=("newton_mjwarp", "ovphysx"))
 parser.add_argument("--num_envs", type=int, default=4096)
 parser.add_argument("--max_iterations", type=int, default=15000)
+parser.add_argument("--save_interval", type=int, default=500)
 parser.add_argument("--seed", type=int, default=42)
 parser.add_argument("--run_name", type=str, default="")
 parser.add_argument("--log_root", type=Path, default=SIM_ROOT / "logs" / "rsl_rl")
 parser.add_argument("--no_dr", action="store_true", help="Disable domain randomization for ablations")
 parser.add_argument("--stand_still_scale", type=float, default=0.0, help="Optional stand_still reward scale")
+parser.add_argument("--resume", type=Path, default=None, help="Optional checkpoint path to resume training from")
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -64,6 +66,7 @@ def main() -> None:
     agent_cfg.seed = args_cli.seed
     agent_cfg.device = args_cli.device
     agent_cfg.max_iterations = args_cli.max_iterations
+    agent_cfg.save_interval = args_cli.save_interval
     agent_cfg.run_name = args_cli.run_name or f"{args_cli.backend}_s{args_cli.seed}"
     agent_cfg = handle_deprecated_rsl_rl_cfg(agent_cfg, check_rsl_rl_version())
 
@@ -73,9 +76,17 @@ def main() -> None:
 
     with launch_simulation(env_cfg.sim, args_cli):
         env = PhaliorDirectEnv(env_cfg)
-        wrapped_env = RslRlVecEnvWrapper(env, clip_actions=env_cfg.clip_actions)
+        # Keep clip_actions=None so PhaliorDirectEnv receives unclipped raw_actions for action_out_of_bound penalty
+        # and applies its own [-clip_actions, +clip_actions] clamping internally.
+        wrapped_env = RslRlVecEnvWrapper(env, clip_actions=None)
         runner = create_rsl_rl_runner(wrapped_env, agent_cfg, log_dir=str(log_dir))
-        print(f"[TRAIN] backend={args_cli.backend} | num_envs={args_cli.num_envs} | max_iter={args_cli.max_iterations} | log_dir={log_dir}")
+        if args_cli.resume is not None:
+            runner.load(str(args_cli.resume))
+            print(f"[TRAIN] Resumed from {args_cli.resume}")
+        print(
+            f"[TRAIN] backend={args_cli.backend} | num_envs={args_cli.num_envs} | "
+            f"max_iter={args_cli.max_iterations} | stand_still={args_cli.stand_still_scale} | log_dir={log_dir}"
+        )
         runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
         env.close()
 

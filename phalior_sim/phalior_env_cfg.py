@@ -221,6 +221,7 @@ class PhaliorDirectEnvCfg(DirectRLEnvCfg):
     # Control / evaluation switches
     add_obs_noise: bool = False
     resample_commands: bool = False
+    init_root_vel_range: float = 0.0
     lock_shoulder_targets: bool = False
     fixed_command: tuple[float, float, float] | None = None
 
@@ -237,6 +238,7 @@ class PhaliorTrainEnvCfg(PhaliorDirectEnvCfg):
     events: PhaliorEventCfg = PhaliorEventCfg()
     add_obs_noise: bool = True
     resample_commands: bool = True
+    init_root_vel_range: float = 0.5
     scene: PhaliorSceneCfg = PhaliorSceneCfg(
         num_envs=4096,
         env_spacing=3.0,

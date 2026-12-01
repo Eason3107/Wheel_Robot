@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phalior-sim"
+version = "0.3.0"
+description = "Phalior v2 4-DOF wheeled biped Isaac Lab 3.0 migration and cross-engine Sim2Sim suite."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["phalior_sim*"]

@@ -353,6 +353,9 @@ class PhaliorDirectEnv(DirectRLEnv):
         root_pose = self.robot.data.default_root_pose.torch[env_ids].clone()
         root_pose[:, :3] += self.scene.env_origins[env_ids]
         root_vel = self.robot.data.default_root_vel.torch[env_ids].clone()
+        if self.cfg.init_root_vel_range > 0.0:
+            v_rng = self.cfg.init_root_vel_range
+            root_vel += sample_uniform(-v_rng, v_rng, root_vel.shape, self.device)
         self.robot.write_root_pose_to_sim_index(root_pose=root_pose, env_ids=env_ids)
         self.robot.write_root_velocity_to_sim_index(root_velocity=root_vel, env_ids=env_ids)
 
