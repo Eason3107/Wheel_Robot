@@ -1,0 +1,13 @@
+﻿logs/
+checkpoints/
+*.pt
+*.pth
+*.onnx
+.cache/
+__pycache__/
+*.pyc
+.venv/
+outputs/
+*.usd.tmp
+assets/phalior_v2/meshes/
+assets/phalior_v2/usd/

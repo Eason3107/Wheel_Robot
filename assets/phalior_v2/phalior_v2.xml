@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="phalior_v2">
+  <compiler angle="radian" meshdir="meshes" autolimits="true" />
+  <option timestep="0.001" gravity="0 0 -9.81" integrator="implicitfast" cone="pyramidal" />
+  <asset>
+    <texture type="2d" name="groundplane" builtin="checker" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" width="300" height="300" />
+    <material name="groundplane" texture="groundplane" texrepeat="5 5" reflectance="0.1" />
+    <mesh name="base_link" file="base_link.STL" />
+    <mesh name="left_leg" file="left_leg.STL" />
+    <mesh name="left_wheel" file="left_wheel.STL" />
+    <mesh name="right_leg" file="right_leg.STL" />
+    <mesh name="right_wheel" file="right_wheel.STL" />
+  </asset>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true" />
+    <geom name="floor" type="plane" size="0 0 0.05" material="groundplane" friction="1.0 0.005 0.0001" contype="1" conaffinity="1" />
+    <body name="base_link" pos="0 0 0.58">
+      <freejoint name="root" />
+      <inertial pos="-0.002505 0.000648 -0.10538663" mass="4.538" fullinertia="0.26535426 0.16982231 0.10322016 -1.191e-06 2.2714e-05 -0.001487936" />
+      <geom name="base_link_vis" type="mesh" mesh="base_link" rgba="0.75 0.75 0.75 1" contype="0" conaffinity="0" group="1" />
+      <geom name="base_link_col" type="box" pos="-0.0025851447 -0.00099129975 -0.18985208" size="0.058 0.21250001 0.28099636" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
+      <body name="left_leg" pos="-0.0025851 0.2768 0.0011443">
+        <joint name="left_leg_joint" type="hinge" axis="0 1 0" limited="true" range="-2 2" />
+        <inertial pos="-0.001809 -0.027071 -0.217085" mass="0.681" fullinertia="0.02325471 0.023149745 0.000888464 -4.15e-07 -0.000196083 2.279e-05" />
+        <geom name="left_leg_vis" type="mesh" mesh="left_leg" rgba="0.75 0.75 0.75 1" contype="0" conaffinity="0" group="1" />
+        <geom name="left_leg_col" type="box" pos="-0.0004387144 -0.027989713 -0.2207475" size="0.052579122 0.034 0.27323961" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
+        <body name="left_wheel" pos="-0.0034447 0.06251 -0.46399">
+          <joint name="left_wheel_joint" type="hinge" axis="0 1 0" limited="false" />
+          <inertial pos="-1.633e-05 -0.020693 7.3637e-05" mass="2" fullinertia="0.0047204498 0.008647777 0.0047200034 -1.44753e-07 2.30915e-07 9.46407e-06" />
+          <geom name="left_wheel_vis" type="mesh" mesh="left_wheel" rgba="0.6 0.6 0.6 1" contype="0" conaffinity="0" group="1" />
+          <geom name="left_wheel_col" type="cylinder" pos="1.6003847e-05 -0.062954654 5.0663948e-07" euler="1.5707963268 0 0" size="0.093467 0.070555" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
+        </body>
+      </body>
+      <body name="right_leg" pos="-0.0025851 -0.27879 0.0011443">
+        <joint name="right_leg_joint" type="hinge" axis="0 1 0" limited="true" range="-2 2" />
+        <inertial pos="-0.001742 0.027081 -0.217085" mass="0.681" fullinertia="0.023254922 0.023149766 0.000888273 -4.73e-07 -0.000181833 -2.2784e-05" />
+        <geom name="right_leg_vis" type="mesh" mesh="right_leg" rgba="0.75 0.75 0.75 1" contype="0" conaffinity="0" group="1" />
+        <geom name="right_leg_col" type="box" pos="-0.0004387144 0.027999999 -0.2207475" size="0.052579122 0.034 0.27323961" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
+        <body name="right_wheel" pos="-0.0034447 -0.0625 -0.46399">
+          <joint name="right_wheel_joint" type="hinge" axis="0 1 0" limited="false" />
+          <inertial pos="1.7426e-05 0.020693 7.3395e-05" mass="2" fullinertia="0.0047204429 0.008647777 0.0047200103 -2.84336e-07 -2.37808e-07 -9.462347e-06" />
+          <geom name="right_wheel_vis" type="mesh" mesh="right_wheel" rgba="0.6 0.6 0.6 1" contype="0" conaffinity="0" group="1" />
+          <geom name="right_wheel_col" type="cylinder" pos="-1.6011298e-05 0.062954654 4.9173832e-07" euler="1.5707963268 0 0" size="0.093467 0.070555" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <velocity name="left_leg_act" joint="left_leg_joint" kv="800.0" forcerange="-42 42" />
+    <motor name="left_wheel_act" joint="left_wheel_joint" forcerange="-2 2" />
+    <velocity name="right_leg_act" joint="right_leg_joint" kv="800.0" forcerange="-42 42" />
+    <motor name="right_wheel_act" joint="right_wheel_joint" forcerange="-2 2" />
+  </actuator>
+</mujoco>
