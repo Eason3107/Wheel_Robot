@@ -40,12 +40,22 @@ WHEEL_LINKS = {"left_wheel", "right_wheel"}
 DOF_ORDER = ("left_leg_joint", "left_wheel_joint", "right_leg_joint", "right_wheel_joint")
 
 
-def measure_mesh_bounds(mesh_path: Path) -> tuple[np.ndarray, np.ndarray]:
+def measure_mesh_bounds(mesh_path: Path) -> tuple[np.ndarray, np.ndarray, dict | None]:
     mesh = trimesh.load_mesh(str(mesh_path))
     bmin, bmax = np.asarray(mesh.bounds[0], dtype=float), np.asarray(mesh.bounds[1], dtype=float)
     center = 0.5 * (bmin + bmax)
     extents = bmax - bmin
-    return center, extents
+    # Extract true tire-tread contact band (r >= 0.995 * r_max) to exclude inner motor hub shafts.
+    verts = np.asarray(mesh.vertices, dtype=float)
+    r = np.hypot(verts[:, 0], verts[:, 2])
+    r_max = float(r.max())
+    tread_pts = verts[r >= 0.995 * r_max]
+    tread = {
+        "radius": r_max,
+        "y_center": float(0.5 * (tread_pts[:, 1].min() + tread_pts[:, 1].max())),
+        "width": float(tread_pts[:, 1].max() - tread_pts[:, 1].min()),
+    }
+    return center, extents, tread
 
 
 def _fmt(vals) -> str:
@@ -71,7 +81,7 @@ def build_analytic_urdf(src_urdf: Path, dst_urdf: Path, mesh_dst: Path) -> dict[
             shutil.copy2(src_mesh, dst_mesh)
         visual_mesh.set("filename", f"meshes/{src_mesh.name}")
 
-        center, extents = measure_mesh_bounds(src_mesh)
+        center, extents, tread = measure_mesh_bounds(src_mesh)
         inertial = link.find("inertial")
         origin = inertial.find("origin")
         mass = float(inertial.find("mass").attrib["value"])
@@ -92,10 +102,12 @@ def build_analytic_urdf(src_urdf: Path, dst_urdf: Path, mesh_dst: Path) -> dict[
         col = ET.SubElement(link, "collision")
         geom = ET.SubElement(col, "geometry")
         if name in WHEEL_LINKS:
-            radius = 0.5 * max(extents[0], extents[2])
-            length = extents[1]
-            ET.SubElement(col, "origin", xyz=_fmt(center), rpy=f"{math.pi / 2:.10f} 0 0")
+            radius = tread["radius"]
+            length = tread["width"]
+            wheel_center = [center[0], tread["y_center"], center[2]]
+            ET.SubElement(col, "origin", xyz=_fmt(wheel_center), rpy=f"{math.pi / 2:.10f} 0 0")
             ET.SubElement(geom, "cylinder", radius=f"{radius:.6f}", length=f"{length:.6f}")
+            spec["center"] = wheel_center
             spec["geom_type"] = "cylinder"
             spec["radius"] = float(radius)
             spec["length"] = float(length)
@@ -113,6 +125,9 @@ def build_analytic_urdf(src_urdf: Path, dst_urdf: Path, mesh_dst: Path) -> dict[
             if lim is not None:
                 lim.attrib.pop("lower", None)
                 lim.attrib.pop("upper", None)
+                # Source URDF 9.95 rad/s is below M1502E_111 210 rpm (21.99 rad/s);
+                # actual speed roll-off is enforced by PhaliorWheelActuator.
+                lim.set("velocity", "100")
 
     dst_urdf.parent.mkdir(parents=True, exist_ok=True)
     ET.indent(tree, space="  ")
@@ -208,6 +223,8 @@ def build_usd(urdf_path: Path, usd_dir: Path, force: bool = False) -> Path:
     """Convert analytic URDF to multi-physics Isaac Lab 3.0 USD."""
     from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
 
+    if force and usd_dir.exists():
+        shutil.rmtree(usd_dir)
     cfg = UrdfConverterCfg(
         asset_path=str(urdf_path),
         usd_dir=str(usd_dir),

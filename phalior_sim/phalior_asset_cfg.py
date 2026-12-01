@@ -54,11 +54,13 @@ PHALIOR_V2_CFG = ArticulationCfg(
             joint_effort_limit=42.0,
         ),
         # M1502E_111 wheels: pure effort drive; current/delay/speed-curve dynamics run at 1 kHz.
+        # Override URDF's 9.95 rad/s velocity limit (PhysX enforces it as a hard clamp < 210 rpm).
         "wheels": ImplicitActuatorCfg(
             joint_names_expr=list(PHALIOR_WHEEL_JOINTS),
             stiffness=0.0,
             damping=0.0,
             joint_effort_limit=2.0,
+            joint_velocity_limit=100.0,
         ),
     },
 )

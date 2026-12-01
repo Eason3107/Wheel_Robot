@@ -28,7 +28,7 @@
           <joint name="left_wheel_joint" type="hinge" axis="0 1 0" limited="false" />
           <inertial pos="-1.633e-05 -0.020693 7.3637e-05" mass="2" fullinertia="0.0047204498 0.008647777 0.0047200034 -1.44753e-07 2.30915e-07 9.46407e-06" />
           <geom name="left_wheel_vis" type="mesh" mesh="left_wheel" rgba="0.6 0.6 0.6 1" contype="0" conaffinity="0" group="1" />
-          <geom name="left_wheel_col" type="cylinder" pos="1.6003847e-05 -0.062954654 5.0663948e-07" euler="1.5707963268 0 0" size="0.093467 0.070555" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
+          <geom name="left_wheel_col" type="cylinder" pos="1.6003847e-05 -0.018400047 5.0663948e-07" euler="1.5707963268 0 0" size="0.093500 0.009317" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
         </body>
       </body>
       <body name="right_leg" pos="-0.0025851 -0.27879 0.0011443">
@@ -40,7 +40,7 @@
           <joint name="right_wheel_joint" type="hinge" axis="0 1 0" limited="false" />
           <inertial pos="1.7426e-05 0.020693 7.3395e-05" mass="2" fullinertia="0.0047204429 0.008647777 0.0047200103 -2.84336e-07 -2.37808e-07 -9.462347e-06" />
           <geom name="right_wheel_vis" type="mesh" mesh="right_wheel" rgba="0.6 0.6 0.6 1" contype="0" conaffinity="0" group="1" />
-          <geom name="right_wheel_col" type="cylinder" pos="-1.6011298e-05 0.062954654 4.9173832e-07" euler="1.5707963268 0 0" size="0.093467 0.070555" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
+          <geom name="right_wheel_col" type="cylinder" pos="-1.6011298e-05 0.018400047 4.9173832e-07" euler="1.5707963268 0 0" size="0.093500 0.009317" friction="1.0 0.005 0.0001" contype="2" conaffinity="1" group="3" />
         </body>
       </body>
     </body>

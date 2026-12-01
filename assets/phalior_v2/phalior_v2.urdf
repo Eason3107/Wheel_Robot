@@ -68,9 +68,9 @@
     </visual>
     <collision>
       <geometry>
-        <cylinder radius="0.093467" length="0.141109" />
+        <cylinder radius="0.093500" length="0.018635" />
       </geometry>
-      <origin xyz="1.6003847e-05 -0.062954654 5.0663948e-07" rpy="1.5707963268 0 0" />
+      <origin xyz="1.6003847e-05 -0.018400047 5.0663948e-07" rpy="1.5707963268 0 0" />
     </collision>
   </link>
   <joint name="left_wheel_joint" type="continuous">
@@ -78,7 +78,7 @@
     <parent link="left_leg" />
     <child link="left_wheel" />
     <axis xyz="0 1 0" />
-    <limit effort="2" velocity="9.95" />
+    <limit effort="2" velocity="100" />
   </joint>
   <link name="right_leg">
     <inertial>
@@ -126,9 +126,9 @@
     </visual>
     <collision>
       <geometry>
-        <cylinder radius="0.093467" length="0.141109" />
+        <cylinder radius="0.093500" length="0.018635" />
       </geometry>
-      <origin xyz="-1.6011298e-05 0.062954654 4.9173832e-07" rpy="1.5707963268 0 0" />
+      <origin xyz="-1.6011298e-05 0.018400047 4.9173832e-07" rpy="1.5707963268 0 0" />
     </collision>
   </link>
   <joint name="right_wheel_joint" type="continuous">
@@ -136,6 +136,6 @@
     <parent link="right_leg" />
     <child link="right_wheel" />
     <axis xyz="0 1 0" />
-    <limit effort="2" velocity="9.95" />
+    <limit effort="2" velocity="100" />
   </joint>
 </robot>
