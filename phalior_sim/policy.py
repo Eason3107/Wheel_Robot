@@ -1,4 +1,9 @@
-"""Standalone actor policy loader for rsl-rl Phalior checkpoints (e.g. model_11500.pt)."""
+"""Standalone actor policy loader for Phalior checkpoints.
+
+Supports both:
+- Legacy unitree_rl_gym / rsl-rl 1.x checkpoints (`model_state_dict` with `actor.*` keys)
+- Isaac Lab 3.0 / rsl-rl >= 5.0 checkpoints (`actor_state_dict` with `mlp.*` keys)
+"""
 
 from __future__ import annotations
 
@@ -27,17 +32,25 @@ class PhaliorActorMLP(nn.Module):
 
 
 def load_phalior_actor(checkpoint_path: str | Path, device: str | torch.device = "cpu") -> PhaliorActorMLP:
-    """Load actor weights from an rsl-rl checkpoint dict or TorchScript archive."""
+    """Load actor weights from legacy rsl-rl 1.x or rsl-rl >= 5.0 checkpoint dicts."""
     ckpt_path = Path(checkpoint_path)
     if not ckpt_path.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
     ckpt = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
-    sd = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
+    actor_sd: dict[str, torch.Tensor] = {}
 
-    actor_sd = {k: v for k, v in sd.items() if k.startswith("actor.")}
+    if isinstance(ckpt, dict) and "actor_state_dict" in ckpt:
+        # rsl-rl >= 5.0 format: mlp.{0,2,4,6}.{weight,bias}
+        for k, v in ckpt["actor_state_dict"].items():
+            if k.startswith("mlp."):
+                actor_sd["actor." + k[len("mlp.") :]] = v
+    else:
+        sd = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
+        actor_sd = {k: v for k, v in sd.items() if k.startswith("actor.")}
+
     if not actor_sd:
-        raise ValueError(f"No 'actor.*' weights found in {ckpt_path}")
+        raise ValueError(f"No actor weights ('actor.*' or 'actor_state_dict/mlp.*') found in {ckpt_path}")
 
     model = PhaliorActorMLP()
     missing, unexpected = model.load_state_dict(actor_sd, strict=True)

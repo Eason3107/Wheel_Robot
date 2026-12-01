@@ -26,4 +26,7 @@ uv run --no-sync python D:\__Wheel\Code\sim\scripts\eval_sim2sim_isaaclab.py --b
 
 # 5. Print side-by-side comparison table
 uv run --no-sync python D:\__Wheel\Code\sim\scripts\summarize_sim2sim.py D:\__Wheel\Code\sim\.cache\eval_mujoco.json D:\__Wheel\Code\sim\.cache\eval_newton_mjwarp.json D:\__Wheel\Code\sim\.cache\eval_ovphysx.json
+
+# 6. Phase 3: Train from scratch in Isaac Lab 3.0 (RSL-RL PPO, Newton MJWarp)
+uv run --no-sync python D:\__Wheel\Code\sim\scripts\train_rsl_rl.py --backend newton_mjwarp --num_envs 4096 --max_iterations 15000 --seed 42 --viz none
 ```
