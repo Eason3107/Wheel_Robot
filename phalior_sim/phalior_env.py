@@ -216,14 +216,6 @@ class PhaliorDirectEnv(DirectRLEnv):
         return torch.sum(world_vel_xy * heading_xy, dim=1)
 
     def _get_observations(self) -> dict[str, torch.Tensor]:
-        # Periodic command resampling during active episodes (matches PhaliorRobot._post_physics_step_callback)
-        if self.cfg.resample_commands and self.cfg.fixed_command is None:
-            resample_ids = (
-                (self.episode_length_buf > 0) & (self.episode_length_buf % self._resample_interval_steps == 0)
-            ).nonzero(as_tuple=False).flatten()
-            if len(resample_ids) > 0:
-                self._resample_commands(resample_ids)
-
         q_policy = self.robot.data.joint_pos.torch[:, self._policy_to_sim_idx]
         dq_policy = self.robot.data.joint_vel.torch[:, self._policy_to_sim_idx]
         dof_pos_obs = (q_policy - self.default_dof_pos_policy) * self.cfg.obs_scale_dof_pos
@@ -325,6 +317,10 @@ class PhaliorDirectEnv(DirectRLEnv):
         return total
 
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
+        # First post-physics hook, after episode counters advance and before rewards.
+        if self.cfg.resample_commands and self.cfg.fixed_command is None:
+            age = self.episode_length_buf
+            self._resample_commands(((age > 0) & (age % self._resample_interval_steps == 0)).nonzero().flatten())
         time_out = self.episode_length_buf >= self.max_episode_length
         base_z = self.robot.data.root_pos_w.torch[:, 2]
         lat_g = torch.abs(self.robot.data.projected_gravity_b.torch[:, 1])
@@ -334,6 +330,13 @@ class PhaliorDirectEnv(DirectRLEnv):
         )
         died = base_contact | (base_z < self.cfg.termination_height) | (lat_g > self.cfg.termination_lateral_gravity)
         return died, time_out
+
+    def _reset_envs_from_buffer(self) -> torch.Tensor | None:
+        reset_ids = super()._reset_envs_from_buffer()
+        # The Gym push runs here: fresh resets have age zero, continuing rows keep their own clock.
+        if self.cfg.events and "post_episode_step" in self.event_manager.available_modes:
+            self.event_manager.apply(mode="post_episode_step")
+        return reset_ids
 
     def _reset_idx(self, env_ids: Sequence[int] | None):
         if env_ids is None:

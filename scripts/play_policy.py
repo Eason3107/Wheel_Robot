@@ -22,9 +22,10 @@ if str(SIM_ROOT) not in sys.path:
     sys.path.insert(0, str(SIM_ROOT))
 
 from isaaclab.app import add_launcher_args, launch_simulation
+from phalior_sim import ISAACLAB_BACKENDS
 
 parser = argparse.ArgumentParser(description="Play a trained Phalior v2 policy in Isaac Lab 3.0.")
-parser.add_argument("--backend", type=str, default="newton_mjwarp", choices=("newton_mjwarp", "ovphysx"))
+parser.add_argument("--backend", default="newton_mjwarp", choices=ISAACLAB_BACKENDS)
 parser.add_argument("--ckpt", type=Path, default=SIM_ROOT / "checkpoints" / "model_11500.pt")
 parser.add_argument("--num_envs", type=int, default=1)
 parser.add_argument("--vx", type=float, default=0.3, help="Forward velocity command (m/s)")

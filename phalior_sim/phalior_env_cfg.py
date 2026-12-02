@@ -1,9 +1,13 @@
-"""Isaac Lab 3.0 DirectRLEnvCfg, DR events & dual-backend presets for Phalior v2."""
+"""Isaac Lab 3.0 DirectRLEnvCfg, DR events and physics configurations for Phalior v2."""
 
 from __future__ import annotations
 
+import math
+
+import torch
 from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 from isaaclab_ov.physics import OvPhysxCfg
+from isaaclab_physx.physics import PhysxCfg
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import ArticulationCfg, AssetBaseCfg
@@ -16,6 +20,9 @@ from isaaclab.sim import SimulationCfg
 from isaaclab.terrains import TerrainImporterCfg
 from isaaclab.utils import configclass, replace
 
+from . import ISAACLAB_BACKENDS
+from .friction import randomize_friction
+from .mass_properties import randomize_wheel_mass_and_base_com
 from .phalior_asset_cfg import PHALIOR_V2_CFG
 
 PHALIOR_TERRAIN_CFG = TerrainImporterCfg(
@@ -34,7 +41,7 @@ PHALIOR_TERRAIN_CFG = TerrainImporterCfg(
 
 
 def make_physics_cfg(backend: str):
-    """Build backend physics configuration for 'newton_mjwarp' or 'ovphysx'."""
+    """Select an explicit runtime. The legacy 'physx' alias selects kitless OvPhysX."""
     key = backend.lower().strip()
     if key in ("newton", "newton_mjwarp", "mjwarp"):
         return NewtonCfg(
@@ -50,7 +57,9 @@ def make_physics_cfg(backend: str):
         )
     if key in ("ovphysx", "physx"):
         return OvPhysxCfg()
-    raise ValueError(f"Unsupported backend: {backend!r} (expected 'newton_mjwarp' or 'ovphysx')")
+    if key == "isaacsim_physx":
+        return PhysxCfg(solver_type=1)  # TGS; launch_simulation starts Kit even with --viz none.
+    raise ValueError(f"Unsupported backend: {backend!r} (expected one of {ISAACLAB_BACKENDS})")
 
 
 @configclass
@@ -120,21 +129,27 @@ class PhaliorCommandsCfg:
     arm_raise_range: tuple[float, float] = (0.0, 0.0)
 
 
+def push_at_episode_interval(env, env_ids, interval_s: float, max_velocity_xy: float):
+    """Overwrite horizontal world velocity on due rows after autoreset (including age zero)."""
+    ages = env.episode_length_buf
+    interval_steps = math.ceil(interval_s / env.step_dt)
+    if env_ids is None:
+        due = (ages % interval_steps == 0).nonzero().flatten()
+    else:
+        rows = torch.arange(env.num_envs, device=env.device)[env_ids]
+        due = rows[ages[rows] % interval_steps == 0]
+    if len(due):
+        robot = env.scene["robot"]
+        velocity = robot.data.root_vel_w.torch[due]
+        velocity[:, :2].uniform_(-max_velocity_xy, max_velocity_xy)
+        robot.write_root_velocity_to_sim_index(root_velocity=velocity, env_ids=due)
+
+
 @configclass
 class PhaliorEventCfg:
     """Domain randomization events matching PhaliorShoulderServoCfg."""
 
-    physics_material = EventTerm(
-        func=mdp.randomize_rigid_body_material,
-        mode="startup",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
-            "static_friction_range": (0.4, 1.5),
-            "dynamic_friction_range": (0.4, 1.5),
-            "restitution_range": (0.0, 0.0),
-            "num_buckets": 64,
-        },
-    )
+    physics_material = EventTerm(func=randomize_friction, mode="startup")
 
     base_mass = EventTerm(
         func=mdp.randomize_rigid_body_mass,
@@ -148,35 +163,12 @@ class PhaliorEventCfg:
         },
     )
 
-    wheel_mass = EventTerm(
-        func=mdp.randomize_rigid_body_mass,
-        mode="startup",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*_wheel"),
-            "mass_distribution_params": (0.95, 1.15),
-            "operation": "scale",
-            "distribution": "uniform",
-            "recompute_inertia": True,
-        },
-    )
-
-    # Whole-body COM shift +/-[0.005, 0.01, 0.05] m scaled by M_total / M_base (9.90 / 4.538 = 2.1816).
-    base_com = EventTerm(
-        func=mdp.randomize_rigid_body_com,
-        mode="startup",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names="base_link"),
-            "com_range": {"x": (-0.0109, 0.0109), "y": (-0.0218, 0.0218), "z": (-0.1091, 0.1091)},
-        },
-    )
+    wheel_mass_and_base_com = EventTerm(func=randomize_wheel_mass_and_base_com, mode="startup")
 
     push_robot = EventTerm(
-        func=mdp.push_by_setting_velocity,
-        mode="interval",
-        interval_range_s=(4.0, 4.0),
-        params={
-            "velocity_range": {"x": (-0.2, 0.2), "y": (-0.2, 0.2)},
-        },
+        func=push_at_episode_interval,
+        mode="post_episode_step",
+        params={"interval_s": 4.0, "max_velocity_xy": 0.2},
     )
 
 

@@ -1,4 +1,4 @@
-"""Isaac Lab 3.0 Sim2Sim evaluator for Phalior v2 (newton_mjwarp / ovphysx).
+"""Isaac Lab 3.0 Sim2Sim evaluator for Phalior v2.
 
 Usage (from D:\\IsaacLab):
   uv run --no-sync python D:\\__Wheel\\Code\\sim\\scripts\\eval_sim2sim_isaaclab.py --backend newton_mjwarp --viz none
@@ -22,9 +22,10 @@ if str(SIM_ROOT) not in sys.path:
     sys.path.insert(0, str(SIM_ROOT))
 
 from isaaclab.app import add_launcher_args, launch_simulation
+from phalior_sim import ISAACLAB_BACKENDS
 
 parser = argparse.ArgumentParser(description="Evaluate Phalior v2 checkpoint in Isaac Lab 3.0.")
-parser.add_argument("--backend", type=str, default="newton_mjwarp", choices=("newton_mjwarp", "ovphysx"))
+parser.add_argument("--backend", default="newton_mjwarp", choices=ISAACLAB_BACKENDS)
 parser.add_argument("--ckpt", type=Path, default=SIM_ROOT / "checkpoints" / "model_11500.pt")
 parser.add_argument("--duration", type=float, default=6.0)
 parser.add_argument("--lock-shoulders", action="store_true")
