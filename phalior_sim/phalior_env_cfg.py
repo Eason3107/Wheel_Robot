@@ -21,6 +21,7 @@ from isaaclab.terrains import TerrainImporterCfg
 from isaaclab.utils import configclass, replace
 
 from . import ISAACLAB_BACKENDS
+from .actuators import PhaliorActuatorDRCfg
 from .friction import randomize_friction
 from .mass_properties import randomize_wheel_mass_and_base_com
 from .phalior_asset_cfg import PHALIOR_V2_CFG
@@ -104,6 +105,7 @@ class PhaliorRewardsCfg:
     torques: float = -0.1
     wheel_spin_penalty: float = -0.2
     stand_still: float = 0.0
+    pitch_rate_penalty: float = 0.0
 
 
 @configclass
@@ -216,6 +218,13 @@ class PhaliorDirectEnvCfg(DirectRLEnvCfg):
     init_root_vel_range: float = 0.0
     lock_shoulder_targets: bool = False
     fixed_command: tuple[float, float, float] | None = None
+    actuator_dr: PhaliorActuatorDRCfg = PhaliorActuatorDRCfg(enabled=False)
+    actuator_max_delay_s: float | None = None
+    obs_max_delay_steps: int = 0
+    # None selects the original projected-gravity observation. B1 updates at physics_dt.
+    imu_correction_per_s: float | None = None
+    imu_accel_scale: float = 1.0  # 0 removes translational acceleration for paired ablations
+    imu_offset_from_base_com_m: tuple[float, float, float] | None = None
 
     # Termination thresholds matching PhaliorRobot.check_termination()
     termination_height: float = 0.30
@@ -236,4 +245,227 @@ class PhaliorTrainEnvCfg(PhaliorDirectEnvCfg):
         env_spacing=3.0,
         replicate_physics=True,
         clone_in_fabric=True,
+    )
+
+
+@configclass
+class PhaliorRobustEventCfg:
+    """Wide URDF + contact DR for drop-in Sim2Real robustness without fine actuator Sys-ID."""
+
+    physics_material = EventTerm(func=randomize_friction, mode="startup")
+
+    base_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names="base_link"),
+            "mass_distribution_params": (0.75, 1.25),
+            "operation": "scale",
+            "distribution": "uniform",
+            "recompute_inertia": True,
+        },
+    )
+
+    leg_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names=["left_leg", "right_leg"]),
+            "mass_distribution_params": (0.80, 1.20),
+            "operation": "scale",
+            "distribution": "uniform",
+            "recompute_inertia": True,
+        },
+    )
+
+    wheel_mass_and_base_com = EventTerm(
+        func=randomize_wheel_mass_and_base_com,
+        mode="startup",
+        params={
+            "wheel_scale_range": (0.88, 1.22),
+            "com_offset_xyz": (0.022, 0.012, 0.050),
+        },
+    )
+
+    push_robot = EventTerm(
+        func=push_at_episode_interval,
+        mode="post_episode_step",
+        params={"interval_s": 4.0, "max_velocity_xy": 0.20},
+    )
+
+
+@configclass
+class PhaliorRobustTrainEnvCfg(PhaliorTrainEnvCfg):
+    """Drop-in (21->4) wide actuator + URDF DR training config for zero-change hardware transfer."""
+
+    events: PhaliorRobustEventCfg = PhaliorRobustEventCfg()
+    actuator_dr: PhaliorActuatorDRCfg = PhaliorActuatorDRCfg(enabled=True)
+    actuator_max_delay_s: float | None = 0.040
+    obs_max_delay_steps: int = 3
+    rewards: PhaliorRewardsCfg = PhaliorRewardsCfg(action_rate=-0.08)
+
+
+@configclass
+class PhaliorRealFastEventCfg(PhaliorRobustEventCfg):
+    """Wider low-mass/inertia URDF DR calibrated after 2026-12-03 real-robot oscillation diagnostics."""
+
+    base_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names="base_link"),
+            "mass_distribution_params": (0.65, 1.20),
+            "operation": "scale",
+            "distribution": "uniform",
+            "recompute_inertia": True,
+        },
+    )
+
+    leg_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names=["left_leg", "right_leg"]),
+            "mass_distribution_params": (0.75, 1.20),
+            "operation": "scale",
+            "distribution": "uniform",
+            "recompute_inertia": True,
+        },
+    )
+
+    wheel_mass_and_base_com = EventTerm(
+        func=randomize_wheel_mass_and_base_com,
+        mode="startup",
+        params={
+            "wheel_scale_range": (0.80, 1.20),
+            "com_offset_xyz": (0.025, 0.012, 0.050),
+        },
+    )
+
+
+@configclass
+class PhaliorRealFastTrainEnvCfg(PhaliorTrainEnvCfg):
+    """Real-calibrated fast wheel actuator + firmware 1kHz IMU + 100ms CAN velocity LPF (B1 12/12 gate target)."""
+
+    events: PhaliorRealFastEventCfg = PhaliorRealFastEventCfg()
+    imu_correction_per_s: float | None = 2.0
+    actuator_dr: PhaliorActuatorDRCfg = PhaliorActuatorDRCfg(
+        enabled=True,
+        wheel_gain_base_range=(0.75, 1.55),
+        wheel_gain_lr_rel_range=(0.92, 1.08),
+        wheel_fast_fraction_range=(0.80, 1.00),
+        wheel_fast_tau_s_range=(0.005, 0.020),
+        wheel_slow_tau_s_range=(0.015, 0.060),
+        wheel_delay_s_base_range=(0.000, 0.045),
+        wheel_delay_s_lr_jitter=(-0.003, 0.003),
+        wheel_delay_s_max=0.050,
+        wheel_stiction_nm_range=(0.0, 0.14),
+        wheel_coulomb_ratio_range=(0.70, 0.95),
+        wheel_viscous_nm_s_range=(0.0, 0.020),
+        wheel_torque_bias_nm_range=(-0.030, 0.030),
+        obs_delay_steps_range=(0, 1),
+        imu_pitch_bias_rad_range=(-0.030, 0.030),
+        imu_roll_bias_rad_range=(-0.050, 0.050),
+        wheel_vel_obs_lpf_tau_s_range=(0.050, 0.140),
+        wheel_vel_obs_zoh_substeps=10,
+        lock_shoulders_prob=0.70,
+        curriculum_init_scale=0.80,
+        curriculum_ramp_steps=960,
+    )
+    actuator_max_delay_s: float | None = 0.055
+    obs_max_delay_steps: int = 2
+    rewards: PhaliorRewardsCfg = PhaliorRewardsCfg(
+        action_rate=-0.50,
+        torques=-0.20,
+        pitch_rate_penalty=-1.20,
+    )
+
+
+@configclass
+class PhaliorB1LowBwCommandsCfg(PhaliorCommandsCfg):
+    """Low-bandwidth stand / slow-walk commands for B1 locked-shoulder ice-breaker."""
+
+    lin_vel_x_range: tuple[float, float] = (-0.15, 0.15)
+    lin_vel_deadband: float = 0.05
+    ang_vel_yaw_range: tuple[float, float] = (-0.15, 0.15)
+    ang_vel_deadband: float = 0.05
+    arm_raise_range: tuple[float, float] = (0.0, 0.0)
+
+
+@configclass
+class PhaliorB1LowBwEventCfg(PhaliorRealFastEventCfg):
+    """Wide low-mass DR (0.6-1.2x) with gentle push (0.08 m/s) for B1 low-bandwidth stand."""
+
+    base_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names="base_link"),
+            "mass_distribution_params": (0.60, 1.20),
+            "operation": "scale",
+            "distribution": "uniform",
+            "recompute_inertia": True,
+        },
+    )
+
+    leg_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names=["left_leg", "right_leg"]),
+            "mass_distribution_params": (0.70, 1.20),
+            "operation": "scale",
+            "distribution": "uniform",
+            "recompute_inertia": True,
+        },
+    )
+
+    push_robot = EventTerm(
+        func=push_at_episode_interval,
+        mode="post_episode_step",
+        params={"interval_s": 4.0, "max_velocity_xy": 0.08},
+    )
+
+
+@configclass
+class PhaliorB1LowBwTrainEnvCfg(PhaliorTrainEnvCfg):
+    """Plan A: 21->4 low-bandwidth B1 stand/slow policy (100% locked shoulders, 0-40ms delay, gain 0.6-2.0x)."""
+
+    events: PhaliorB1LowBwEventCfg = PhaliorB1LowBwEventCfg()
+    commands: PhaliorB1LowBwCommandsCfg = PhaliorB1LowBwCommandsCfg()
+    init_root_vel_range: float = 0.12
+    lock_shoulder_targets: bool = True
+    imu_correction_per_s: float | None = 2.0
+    actuator_dr: PhaliorActuatorDRCfg = PhaliorActuatorDRCfg(
+        enabled=True,
+        wheel_gain_base_range=(0.60, 2.00),
+        wheel_gain_lr_rel_range=(0.92, 1.08),
+        wheel_fast_fraction_range=(0.80, 1.00),
+        wheel_fast_tau_s_range=(0.005, 0.020),
+        wheel_slow_tau_s_range=(0.015, 0.060),
+        wheel_delay_s_base_range=(0.000, 0.040),
+        wheel_delay_s_lr_jitter=(-0.003, 0.003),
+        wheel_delay_s_max=0.045,
+        wheel_stiction_nm_range=(0.0, 0.14),
+        wheel_coulomb_ratio_range=(0.70, 0.95),
+        wheel_viscous_nm_s_range=(0.0, 0.020),
+        wheel_torque_bias_nm_range=(-0.030, 0.030),
+        # 0/5/10 ms proprioceptive delay covers MPU-6500 DLPF_CFG=3 (~6 ms) and 0 ms eval
+        obs_delay_steps_range=(0, 2),
+        imu_pitch_bias_rad_range=(-0.030, 0.030),
+        imu_roll_bias_rad_range=(-0.050, 0.050),
+        wheel_vel_obs_lpf_tau_s_range=(0.060, 0.130),
+        wheel_vel_obs_zoh_substeps=10,
+        lock_shoulders_prob=1.0,
+        curriculum_init_scale=0.35,
+        curriculum_ramp_steps=4800,
+    )
+    actuator_max_delay_s: float | None = 0.050
+    obs_max_delay_steps: int = 2
+    rewards: PhaliorRewardsCfg = PhaliorRewardsCfg(
+        action_rate=-0.80,
+        torques=-0.30,
+        pitch_rate_penalty=-2.00,
+        stand_still=-0.40,
+        wheel_spin_penalty=-0.50,
     )

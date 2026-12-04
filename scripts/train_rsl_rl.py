@@ -36,8 +36,35 @@ parser.add_argument("--seed", type=int, default=42)
 parser.add_argument("--run_name", type=str, default="")
 parser.add_argument("--log_root", type=Path, default=SIM_ROOT / "logs" / "rsl_rl")
 parser.add_argument("--no_dr", action="store_true", help="Disable domain randomization for ablations")
-parser.add_argument("--stand_still_scale", type=float, default=0.0, help="Optional stand_still reward scale")
+parser.add_argument(
+    "--robust_dr",
+    action="store_true",
+    help="Enable drop-in wide actuator + URDF + obs-delay DR (21->4 interface unchanged)",
+)
+parser.add_argument(
+    "--real_fast_dr",
+    action="store_true",
+    help="Enable real-calibrated fast wheel torque + 100ms CAN velocity LPF + locked-shoulder mix DR",
+)
+parser.add_argument(
+    "--b1_low_bw",
+    action="store_true",
+    help="Plan A: low-bandwidth B1 stand/slow policy (100%% locked shoulders, 0-40ms delay, gain 0.6-2.0x, mass 0.6-1.2x)",
+)
+parser.add_argument(
+    "--stand_still_scale",
+    type=float,
+    default=None,
+    help="Optional stand_still reward scale override (keeps env_cfg default if omitted)",
+)
 parser.add_argument("--resume", type=Path, default=None, help="Optional checkpoint path to resume training from")
+parser.add_argument(
+    "--init_weights",
+    type=Path,
+    default=None,
+    help="Warm-start actor/critic weights from a checkpoint with fresh optimizer & exploration std",
+)
+parser.add_argument("--init_std", type=float, default=0.22, help="Initial action std when using --init_weights")
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -49,17 +76,31 @@ from isaaclab_rl.rsl_rl import (
 )
 
 from phalior_sim.phalior_env import PhaliorDirectEnv
-from phalior_sim.phalior_env_cfg import PhaliorTrainEnvCfg, make_physics_cfg
+from phalior_sim.phalior_env_cfg import (
+    PhaliorB1LowBwTrainEnvCfg,
+    PhaliorRealFastTrainEnvCfg,
+    PhaliorRobustTrainEnvCfg,
+    PhaliorTrainEnvCfg,
+    make_physics_cfg,
+)
 from phalior_sim.rsl_rl_cfg import PhaliorPPORunnerCfg
 
 
 def main() -> None:
-    env_cfg = PhaliorTrainEnvCfg()
+    if args_cli.b1_low_bw:
+        env_cfg = PhaliorB1LowBwTrainEnvCfg()
+    elif args_cli.real_fast_dr:
+        env_cfg = PhaliorRealFastTrainEnvCfg()
+    elif args_cli.robust_dr:
+        env_cfg = PhaliorRobustTrainEnvCfg()
+    else:
+        env_cfg = PhaliorTrainEnvCfg()
     env_cfg.seed = args_cli.seed
     env_cfg.scene.num_envs = args_cli.num_envs
     env_cfg.sim.device = args_cli.device
     env_cfg.sim.physics = make_physics_cfg(args_cli.backend)
-    env_cfg.rewards.stand_still = float(args_cli.stand_still_scale)
+    if args_cli.stand_still_scale is not None:
+        env_cfg.rewards.stand_still = float(args_cli.stand_still_scale)
     if args_cli.no_dr:
         env_cfg.events = None
 
@@ -84,9 +125,21 @@ def main() -> None:
         if args_cli.resume is not None:
             runner.load(str(args_cli.resume))
             print(f"[TRAIN] Resumed from {args_cli.resume}")
+        elif args_cli.init_weights is not None:
+            import torch
+
+            runner.load(
+                str(args_cli.init_weights),
+                load_cfg={"actor": True, "critic": True, "optimizer": False, "iteration": False, "rnd": False},
+            )
+            raw_actor = getattr(runner.alg, "_raw_actor", runner.alg.actor)
+            if hasattr(raw_actor, "distribution") and hasattr(raw_actor.distribution, "std_param"):
+                with torch.no_grad():
+                    raw_actor.distribution.std_param.fill_(float(args_cli.init_std))
+            print(f"[TRAIN] Warm-started weights from {args_cli.init_weights} (std={args_cli.init_std})")
         print(
             f"[TRAIN] backend={args_cli.backend} | num_envs={args_cli.num_envs} | "
-            f"max_iter={args_cli.max_iterations} | stand_still={args_cli.stand_still_scale} | log_dir={log_dir}"
+            f"max_iter={args_cli.max_iterations} | stand_still={env_cfg.rewards.stand_still} | log_dir={log_dir}"
         )
         runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
         env.close()
