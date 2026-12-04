@@ -52,6 +52,28 @@ parser.add_argument(
     help="Plan A: low-bandwidth B1 stand/slow policy (100%% locked shoulders, 0-40ms delay, gain 0.6-2.0x, mass 0.6-1.2x)",
 )
 parser.add_argument(
+    "--b1p5_loco",
+    action="store_true",
+    help="B1.5 real-calibrated locked-shoulder locomotion (vx±0.35, wz±0.50, stic<=0.22, pitch/roll bias, symmetry ON)",
+)
+parser.add_argument(
+    "--symmetry",
+    action="store_true",
+    default=None,
+    help="Enable X-Z mirror symmetry augmentation + mirror loss (default ON for --b1p5_loco, OFF otherwise)",
+)
+parser.add_argument(
+    "--no_symmetry",
+    action="store_true",
+    help="Explicitly disable symmetry augmentation (overrides --b1p5_loco default)",
+)
+parser.add_argument(
+    "--mirror_loss_coeff",
+    type=float,
+    default=0.2,
+    help="Weight for PPO mirror symmetry loss when symmetry is enabled (default 0.2)",
+)
+parser.add_argument(
     "--stand_still_scale",
     type=float,
     default=None,
@@ -78,16 +100,19 @@ from isaaclab_rl.rsl_rl import (
 from phalior_sim.phalior_env import PhaliorDirectEnv
 from phalior_sim.phalior_env_cfg import (
     PhaliorB1LowBwTrainEnvCfg,
+    PhaliorB1p5LockedLocoTrainEnvCfg,
     PhaliorRealFastTrainEnvCfg,
     PhaliorRobustTrainEnvCfg,
     PhaliorTrainEnvCfg,
     make_physics_cfg,
 )
-from phalior_sim.rsl_rl_cfg import PhaliorPPORunnerCfg
+from phalior_sim.rsl_rl_cfg import PhaliorPPORunnerCfg, enable_phalior_symmetry
 
 
 def main() -> None:
-    if args_cli.b1_low_bw:
+    if args_cli.b1p5_loco:
+        env_cfg = PhaliorB1p5LockedLocoTrainEnvCfg()
+    elif args_cli.b1_low_bw:
         env_cfg = PhaliorB1LowBwTrainEnvCfg()
     elif args_cli.real_fast_dr:
         env_cfg = PhaliorRealFastTrainEnvCfg()
@@ -104,12 +129,21 @@ def main() -> None:
     if args_cli.no_dr:
         env_cfg.events = None
 
+    use_sym = (bool(args_cli.symmetry) or args_cli.b1p5_loco) and not args_cli.no_symmetry
+
     agent_cfg = PhaliorPPORunnerCfg()
     agent_cfg.seed = args_cli.seed
     agent_cfg.device = args_cli.device
     agent_cfg.max_iterations = args_cli.max_iterations
     agent_cfg.save_interval = args_cli.save_interval
     agent_cfg.run_name = args_cli.run_name or f"{args_cli.backend}_s{args_cli.seed}"
+    if use_sym:
+        enable_phalior_symmetry(
+            agent_cfg,
+            use_data_augmentation=True,
+            use_mirror_loss=True,
+            mirror_loss_coeff=float(args_cli.mirror_loss_coeff),
+        )
     agent_cfg = handle_deprecated_rsl_rl_cfg(agent_cfg, check_rsl_rl_version())
 
     stamp = dt.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -139,7 +173,8 @@ def main() -> None:
             print(f"[TRAIN] Warm-started weights from {args_cli.init_weights} (std={args_cli.init_std})")
         print(
             f"[TRAIN] backend={args_cli.backend} | num_envs={args_cli.num_envs} | "
-            f"max_iter={args_cli.max_iterations} | stand_still={env_cfg.rewards.stand_still} | log_dir={log_dir}"
+            f"max_iter={args_cli.max_iterations} | stand_still={env_cfg.rewards.stand_still} | "
+            f"symmetry={use_sym} (coeff={args_cli.mirror_loss_coeff if use_sym else 0.0}) | log_dir={log_dir}"
         )
         runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
         env.close()

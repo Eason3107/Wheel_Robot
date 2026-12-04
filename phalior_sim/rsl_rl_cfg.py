@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from isaaclab.utils import configclass
-from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPpoAlgorithmCfg
+from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPpoAlgorithmCfg, RslRlSymmetryCfg
+
+from .symmetry import phalior_symmetry_augmentation
 
 
 @configclass
@@ -45,3 +47,20 @@ class PhaliorPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         desired_kl=0.01,
         max_grad_norm=1.0,
     )
+
+
+def enable_phalior_symmetry(
+    agent_cfg: PhaliorPPORunnerCfg,
+    *,
+    use_data_augmentation: bool = True,
+    use_mirror_loss: bool = True,
+    mirror_loss_coeff: float = 0.2,
+) -> PhaliorPPORunnerCfg:
+    """Attach X-Z left-right mirror symmetry to a PhaliorPPORunnerCfg in place."""
+    agent_cfg.algorithm.symmetry_cfg = RslRlSymmetryCfg(
+        use_data_augmentation=use_data_augmentation,
+        use_mirror_loss=use_mirror_loss,
+        data_augmentation_func=phalior_symmetry_augmentation,
+        mirror_loss_coeff=float(mirror_loss_coeff),
+    )
+    return agent_cfg

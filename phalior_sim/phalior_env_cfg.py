@@ -469,3 +469,72 @@ class PhaliorB1LowBwTrainEnvCfg(PhaliorTrainEnvCfg):
         stand_still=-0.40,
         wheel_spin_penalty=-0.50,
     )
+
+
+@configclass
+class PhaliorB1p5CommandsCfg(PhaliorCommandsCfg):
+    """Locked-shoulder stand + low/mid-speed locomotion commands (B1.5)."""
+
+    lin_vel_x_range: tuple[float, float] = (-0.35, 0.35)
+    lin_vel_deadband: float = 0.05
+    ang_vel_yaw_range: tuple[float, float] = (-0.50, 0.50)
+    ang_vel_deadband: float = 0.05
+    arm_raise_range: tuple[float, float] = (0.0, 0.0)
+
+
+@configclass
+class PhaliorB1p5EventCfg(PhaliorB1LowBwEventCfg):
+    """Real-calibrated B1.5 DR: low-mass spread + moderate push (0.12 m/s)."""
+
+    push_robot = EventTerm(
+        func=push_at_episode_interval,
+        mode="post_episode_step",
+        params={"interval_s": 4.0, "max_velocity_xy": 0.12},
+    )
+
+
+@configclass
+class PhaliorB1p5LockedLocoTrainEnvCfg(PhaliorB1LowBwTrainEnvCfg):
+    """B1.5 locked-shoulder locomotion & stand policy calibrated against 2026-12-04 real run.
+
+    Upgrades over PhaliorB1LowBwTrainEnvCfg based on offline Sim2Real verification:
+      - IMU mount bias DR expanded to pitch ±0.060 rad (±3.44 deg), roll ±0.070 rad (±4.0 deg)
+      - Wheel stiction expanded to [0, 0.22] N*m, viscous drag to [0, 0.050] N*m*s/rad,
+        and torque bias to ±0.045 N*m (covers ~0.5-1 deg floor slope)
+      - Commands widened to vx in [-0.35, 0.35] m/s, wz in [-0.50, 0.50] rad/s (shoulders locked)
+      - Paired with left-right mirror symmetry in train_rsl_rl.py (--b1p5_loco)
+    """
+
+    events: PhaliorB1p5EventCfg = PhaliorB1p5EventCfg()
+    commands: PhaliorB1p5CommandsCfg = PhaliorB1p5CommandsCfg()
+    init_root_vel_range: float = 0.15
+    actuator_dr: PhaliorActuatorDRCfg = PhaliorActuatorDRCfg(
+        enabled=True,
+        wheel_gain_base_range=(0.60, 2.00),
+        wheel_gain_lr_rel_range=(0.92, 1.08),
+        wheel_fast_fraction_range=(0.80, 1.00),
+        wheel_fast_tau_s_range=(0.005, 0.020),
+        wheel_slow_tau_s_range=(0.015, 0.060),
+        wheel_delay_s_base_range=(0.000, 0.040),
+        wheel_delay_s_lr_jitter=(-0.003, 0.003),
+        wheel_delay_s_max=0.045,
+        wheel_stiction_nm_range=(0.0, 0.22),
+        wheel_coulomb_ratio_range=(0.70, 0.95),
+        wheel_viscous_nm_s_range=(0.0, 0.050),
+        wheel_torque_bias_nm_range=(-0.045, 0.045),
+        obs_delay_steps_range=(0, 2),
+        imu_pitch_bias_rad_range=(-0.060, 0.060),
+        imu_roll_bias_rad_range=(-0.070, 0.070),
+        wheel_vel_obs_lpf_tau_s_range=(0.060, 0.130),
+        wheel_vel_obs_zoh_substeps=10,
+        lock_shoulders_prob=1.0,
+        curriculum_init_scale=0.30,
+        curriculum_ramp_steps=4800,
+    )
+    rewards: PhaliorRewardsCfg = PhaliorRewardsCfg(
+        action_rate=-0.65,
+        torques=-0.25,
+        pitch_rate_penalty=-1.80,
+        stand_still=-0.40,
+        wheel_spin_penalty=-0.50,
+    )
